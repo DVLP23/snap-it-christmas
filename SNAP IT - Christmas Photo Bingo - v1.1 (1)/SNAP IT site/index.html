@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SNAP IT! Christmas Photo Bingo</title>
+<meta name="description" content="SNAP IT! Christmas Photo Bingo by Dceno Innovations. Snap it. Match it. Win it!">
+<meta name="theme-color" content="#0a3f2a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="lights" id="lights" aria-hidden="true"></div>
+<canvas id="snow" aria-hidden="true"></canvas>
+<header class="top" id="top"></header>
+<main id="main" tabindex="-1"><p style="color:#fff">Loading…</p></main>
+<nav class="bottomnav" id="nav" role="tablist" hidden></nav>
+<canvas id="fx" aria-hidden="true"></canvas>
+<noscript><p style="color:#fff;padding:20px">SNAP IT! needs JavaScript turned on.</p></noscript>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="core/bingo.js"></script>
+<script src="themes/christmas/theme.js"></script>
+<script src="themes/christmas/challenges.js"></script>
+<script src="core/media.js"></script>
+<script src="core/api.js"></script>
+<script src="app-core.js"></script>
+<script src="app-player.js"></script>
+<script src="app-host.js"></script>
+<script src="app-tv.js"></script>
+<script src="app-owner.js"></script>
+<script>SnapApp.start()</script>
+</body>
+</html>
