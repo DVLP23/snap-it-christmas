@@ -125,6 +125,7 @@
       if (!db) return; const lock = +localStorage.getItem("snapit-demo-sim") || 0;
       if (Date.now() - lock < 6000 && localStorage.getItem("snapit-demo-simby") !== uid) return;
       localStorage.setItem("snapit-demo-sim", Date.now()); localStorage.setItem("snapit-demo-simby", uid);
+      if (autoHost()) return;
       const r = curRound("demo-event"); if (!r || r.status !== "live") return;
       const sims = db.cards.filter(c => c.round_id === r.id && db.players.find(p => p.id === c.player_id && p.sim));
       const c = sims[Math.floor(Math.random() * sims.length)]; if (!c) return;
@@ -135,12 +136,35 @@
         }
         return;
       }
-      if (Math.random() < .55) return; // they don't all move at once
+      if (Math.random() < (hostAway() ? .7 : .55)) return; // they don't all move at once (slower when the demo host is running, so you can win)
       const D = new Set(done(c)), target = pr.best.filter(x => !D.has(x));
       const cell = target.length ? target[0] : c.cells.findIndex((x, i) => !x.free && !D.has(i)); if (cell < 0) return;
       db.photos.push({ id: uuid(), card_id: c.id, round_id: r.id, player_id: c.player_id, cell, path: `gen:${c.player_id}:${r.id}:${cell}`, uploaded_at: now(), status: "ok" }); bump(r.event_id, "photo");
     }
     let simT = null;
+    // Pretend host: when nobody has the host screen open, it starts quick rounds and approves bingo claims,
+    // so "Be a player" works on its own. A real host tab (seen in the last 20 seconds) takes over.
+    function hostAway() { return Date.now() - (+localStorage.getItem("snapit-demo-hostseen") || 0) > 20000 }
+    function autoHost(joining) {
+      if (!hostAway()) return false; const E = "demo-event";
+      const real = db.players.some(p => !p.sim && !p.removed && p.user_id && db.members.some(m => m.event_id === E && m.player_id === p.id)); if (!real) return false;
+      const r = curRound(E), t = now();
+      if (r && r.status === "released") { r.status = "live"; r.started_at = r.started_at || t; bump(E, "start"); return true }
+      if (r && r.status === "paused") { r.status = "live"; bump(E, "resume"); return true }
+      if (r && r.status === "live") {
+        const s = db.submissions.filter(x => x.round_id === r.id && x.status === "pending" && Date.now() - Date.parse(x.submitted_at) > 5000).sort((a, b) => a.seq - b.seq)[0];
+        if (s) { s.status = "approved"; s.reviewed_at = t; db.photos.filter(p => p.round_id === r.id && p.player_id === s.player_id && p.status === "ok").forEach(p => p.status = "approved");
+          r.winner_id = s.player_id; r.status = "ended"; r.ended_at = t; bump(E, "winner"); return true }
+        return false;
+      }
+      if (!joining && r && r.status === "ended" && Date.now() - Date.parse(r.ended_at || t) < 15000) return false; // let everyone see the winner first
+      db.rounds.filter(x => x.event_id === E && x.status === "draft").forEach(x => x.status = "ended");
+      const n = Math.max(0, ...db.rounds.filter(x => x.event_id === E).map(x => x.number)) + 1;
+      const nr = mkRound(E, n, { title: "Quick demo round", prize: "Candy cane bouquet", size: 3, pattern: B.patternFor("line", 3), free_space: true });
+      const ids = db.players.filter(p => !p.removed).map(p => p.id), pool = B.filterPool(challenges, { aud: ["F"] });
+      Object.entries(B.makeCards(ids, pool, { size: 3, free: true, distribution: "random", seed: Date.now() })).forEach(([pid, cells]) => db.cards.push({ id: uuid(), round_id: nr.id, player_id: pid, cells }));
+      Object.assign(nr, { status: "live", released_at: t, started_at: t }); bump(E, "release"); return true;
+    }
 
     const api = {
       mode: "demo", demo: true, rpc: async () => { fail("Not available in the demo.") },
@@ -164,11 +188,13 @@
         db.members = db.members.filter(m => !(m.event_id === e.id && m.user_id === me())); db.members.push({ event_id: e.id, user_id: me(), role: "player", player_id: p.id });
         // a demo player who joins mid-round gets a card straight away
         const r = curRound(e.id); if (r && r.status !== "ended" && !db.cards.some(c => c.round_id === r.id && c.player_id === p.id)) { const pool = B.filterPool(challenges, { aud: ["F"] }); db.cards.push({ id: uuid(), round_id: r.id, player_id: p.id, cells: B.makeCards([p.id], pool, { size: r.size, free: r.free_space, distribution: "random", seed: Date.now() })[p.id] }) }
+        try { autoHost(true) } catch (err) {} // no host in the demo? start a quick round right away
         save("players"); return { event_id: e.id, player_id: p.id, name: p.name };
       },
       async joinTv() { db.members.push({ event_id: "demo-event", user_id: me(), role: "viewer" }); save("tv"); return { event_id: "demo-event" } },
       async state(E) {
         if (!db) fail("Demo not started."); const e = ev(E), rl = role(E); if (!rl) fail("You are not part of this game."); const host = rl === "host", mp = myPlayer(E), S = e.settings;
+        if (host) localStorage.setItem("snapit-demo-hostseen", Date.now());
         const lb = host || (rl === "viewer" && S.tv_ranks !== false) || (rl === "player" && S.leaderboard !== false), tvp = rl !== "viewer" || S.tv_photos !== false, gal = host || S.gallery !== false;
         const r = curRound(E); let round = null, card = null;
         const pname = id => (db.players.find(p => p.id === id) || {}).name;
