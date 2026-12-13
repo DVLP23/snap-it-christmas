@@ -3,6 +3,7 @@
   const A = G.SnapApp, { TH, B, M, $, $$, esc, store } = A;
   const pend = {};        // cell -> {url, status: uploading|waiting|error, msg}
   let tab = "card", api = null;
+  const drawn = { tab: null, body: "" }; // what the player screen last showed
 
   // ---------- offline-safe upload queue ----------
   // Photos are kept on the phone until the server confirms them, so a dropped Wi-Fi signal never loses a picture.
@@ -63,7 +64,10 @@
     const me = S.players.find(p => p.id === S.me) || {};
     const head = `<div class="roundbar">${A.avatar(me.avatar, me.name)}<div><div class="title">${esc(me.name || "")}</div><div class="small" style="opacity:.8">${esc(S.event.name)} · ID ${esc(String(S.me).slice(0, 6).toUpperCase())}</div></div></div>`;
     const html = { card: cardView, leaders: leadersView, photos: photosView, results: resultsView, help: helpView }[tab] || cardView;
-    $("#main").innerHTML = `<section class="view">${head}${html()}</section>`;
+    // Redraws from live updates don't replay the fade-in, and nothing is redrawn when nothing changed (no blinking)
+    const body = head + html(), same = drawn.tab === tab && $("#main .view[data-pv]");
+    if (same && drawn.body === body) return;
+    $("#main").innerHTML = `<section class="view${same ? " still" : ""}" data-pv>${body}</section>`; drawn.tab = tab; drawn.body = body;
     bind();
   }
 
