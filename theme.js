@@ -29,6 +29,12 @@
     tick: () => tone(1500, 0, .05, "sine", .04),
     go: () => { tone(N.C6, 0, .4, "triangle", .1); tone(N.G5, 0, .4, "triangle", .06) },
   };
+  // Recorded announcer clips (AI voices) with fanfare and crowd cheer. Played through Web Audio so they work on phones and TVs.
+  const SFX_BASE = "", CLIPS = { bingo: ["sfx-bingo.mp3"], win: ["sfx-win-1.mp3", "sfx-win-2.mp3", "sfx-win-3.mp3", "sfx-win-4.mp3"] }, buf = {};
+  const loadClip = f => buf[f] || (buf[f] = fetch(SFX_BASE + f).then(r => { if (!r.ok) throw new Error("clip"); return r.arrayBuffer() }).then(b => new Promise((ok, no) => ctx().decodeAudioData(b, ok, no))));
+  // phones only allow sound after a tap: wake the audio on the first tap and fetch the clips in the background
+  const wake = () => { try { const a = ctx(); if (a.state === "suspended") a.resume(); Object.values(CLIPS).flat().forEach(f => loadClip(f).catch(() => {})) } catch (e) {} removeEventListener("pointerdown", wake, true); removeEventListener("keydown", wake, true) };
+  addEventListener("pointerdown", wake, true); addEventListener("keydown", wake, true);
   G.SnapTheme = {
     id: "christmas-family", brand: "Dceno Innovations", tagline: "Ideas Beyond Expectations",
     title: "SNAP IT!", subtitle: "Christmas Photo Bingo", slogan: "Snap it. Match it. Win it!",
@@ -36,12 +42,18 @@
     logoDataURL: s => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(logo(s, "x")),
     eventNames: ["Christmas Family Celebration", "Christmas Office Party", "Family Christmas Reunion", "Christmas Eve Photo Challenge", "Annual Holiday Party"],
     prizes: ["Candy cane bouquet", "$25 gift card", "First pick of the gift table", "Golden reindeer antlers", "Skip dish duty pass"],
-    winnerLines: ["BINGO! WE HAVE A WINNER!", "CHRISTMAS PHOTO CHAMPION!", "THE ULTIMATE CHRISTMAS SNAP MASTER!", "SANTA APPROVES!"],
+    winnerLines: ["WE HAVE A WINNER!", "CHRISTMAS PHOTO CHAMPION!", "THE ULTIMATE CHRISTMAS SNAP MASTER!", "SANTA APPROVES!"],
     awards: ["Funniest photograph", "Most creative photograph", "Best group photograph", "Best Christmas pose", "Most entertaining player", "Best overall bingo card"],
     categories: { fam: "Funny family moments", shen: "Christmas shenanigans", food: "Food", group: "Group", crea: "Creative", decor: "Decorations hunt", office: "Office party", kids: "Little ones", senior: "Seniors and grandparents" },
     needs: { santa: "Someone dressed as Santa", grand: "Grandparents", kid: "Young children", pet: "Pets", food: "Food and desserts", tree: "A Christmas tree", gift: "Wrapped presents", outside: "Going outside", snow: "Snow" },
     audiences: { F: "Family", K: "Children", T: "Teenagers", A: "Adults", S: "Seniors", O: "Office" },
     sound(name) { if (muted || !SOUNDS[name]) return; try { SOUNDS[name]() } catch (e) {} },
+    // play a recorded clip; resolves with its length in seconds, or rejects so the caller can fall back to a synth sound
+    async clip(name, i) {
+      if (muted) return 0; const list = CLIPS[name]; if (!list) throw new Error("no clip");
+      const a = ctx(); if (a.state === "suspended") await a.resume().catch(() => {}); if (a.state !== "running") throw new Error("audio locked");
+      const b = await loadClip(list[(i || 0) % list.length]), src = a.createBufferSource(), g = a.createGain(); g.gain.value = .9; src.buffer = b; src.connect(g).connect(a.destination); src.start(); return b.duration;
+    },
     get muted() { return muted }, setMuted(m) { muted = m; localStorage.setItem("snapit-muted", m ? "1" : "0") },
   };
 })(window);

@@ -186,7 +186,7 @@
     if (!ok) return;
     const btn = $("#bingo"); if (btn) btn.disabled = true;
     try {
-      const sub = await api.submit(r.id); TH.sound("bingo"); A.celebrate(4);
+      const sub = await api.submit(r.id); TH.clip("bingo").catch(() => TH.sound("bingo")); A.celebrate(4);
       A.toast(`BINGO sent at ${A.fmtTime(sub.submitted_at, true)}. Reference ${sub.ref}`, 5000);
       // build the card picture with the server's time and the reference number, then send it to the host
       const c = C(), photos = {}; c.photos.forEach(p => { if (A.urls[p.path]) photos[p.cell] = A.urls[p.path] });

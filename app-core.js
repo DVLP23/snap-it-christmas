@@ -50,6 +50,45 @@
     requestAnimationFrame(step);
   };
 
+  // Fireworks behind an overlay's text: rockets with sparkling trails, glowing bursts (peony, ring, star, willow), twinkling glitter
+  A.fireworks = (host, secs) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !host) return;
+    const c = document.createElement("canvas"); c.className = "fwk"; c.setAttribute("aria-hidden", "true"); host.prepend(c);
+    const x = c.getContext("2d"), dpr = Math.min(2, devicePixelRatio || 1); let W = 0, H = 0;
+    const size = () => { W = host.clientWidth; H = host.clientHeight; c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0) }; size();
+    const COLS = ["#ffd34d", "#ff4d6d", "#4dff9a", "#6ec8ff", "#ff9de2", "#fff6d6", "#ffb347"], sprite = {};
+    const glow = col => sprite[col] || (sprite[col] = (() => { const s = document.createElement("canvas"); s.width = s.height = 32; const g = s.getContext("2d"), r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "#fff"); r.addColorStop(.18, col); r.addColorStop(.5, col + "55"); r.addColorStop(1, col + "00"); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return s })());
+    const R = [], P = [], end = performance.now() + (secs || 7) * 1000, big = Math.min(W, H);
+    const launch = () => { const tx = W * (.15 + Math.random() * .7), ty = H * (.12 + Math.random() * .3); R.push({ x: tx + (Math.random() - .5) * W * .15, y: H + 10, tx, ty, v: (H - ty) / (34 + Math.random() * 10), c: COLS[Math.floor(Math.random() * COLS.length)] }) };
+    const boom = (bx, by, col) => {
+      const kind = ["peony", "peony", "ring", "star", "willow"][Math.floor(Math.random() * 5)], n = kind === "ring" ? 60 : kind === "willow" ? 90 : 110, sp = big / 160 * (kind === "willow" ? .8 : 1), c2 = COLS[Math.floor(Math.random() * COLS.length)];
+      for (let i = 0; i < n; i++) {
+        const a = i / n * 6.283 + Math.random() * .05; let v = kind === "ring" ? sp * 1.1 : sp * (.25 + Math.random() * .85);
+        if (kind === "star") v = sp * (.45 + .55 * Math.abs(Math.cos(a * 2.5)));
+        P.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, fade: kind === "willow" ? .007 : .012 + Math.random() * .008, c: kind === "willow" ? "#ffd34d" : (i % 3 ? col : c2), r: kind === "willow" ? 7 : 9, g: kind === "willow" ? .035 : .05, tw: Math.random() < .3 });
+      }
+      for (let i = 0; i < 3; i++) P.push({ x: bx, y: by, vx: 0, vy: 0, life: .7, fade: .16, c: "#fff6d6", r: 16 - i * 4, g: 0 }); // quick flash
+    };
+    let last = 0, raf;
+    const step = t => {
+      if (!c.isConnected) return cancelAnimationFrame(raf);
+      if (host.clientWidth !== W || host.clientHeight !== H) size();
+      x.globalCompositeOperation = "destination-out"; x.fillStyle = "rgba(0,0,0,.22)"; x.fillRect(0, 0, W, H); // fading trails
+      x.globalCompositeOperation = "lighter";
+      if (t < end && t - last > 420 + Math.random() * 500) { last = t; launch(); if (Math.random() < .35) launch() }
+      for (let i = R.length - 1; i >= 0; i--) { const k = R[i], dx = k.tx - k.x, dy = k.ty - k.y, d = Math.hypot(dx, dy); if (d < k.v * 1.5) { boom(k.tx, k.ty, k.c); R.splice(i, 1); continue }
+        k.x += dx / d * k.v; k.y += dy / d * k.v; x.globalAlpha = 1; x.drawImage(glow("#ffe9a8"), k.x - 6, k.y - 6, 12, 12);
+        if (Math.random() < .8) P.push({ x: k.x, y: k.y, vx: (Math.random() - .5) * .6, vy: Math.random() * .8, life: .7, fade: .04, c: "#ffcf70", r: 5, g: .02 }) }
+      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.vx *= .985; p.vy = p.vy * .985 + p.g; p.x += p.vx; p.y += p.vy; p.life -= p.fade; if (p.life <= 0) { P.splice(i, 1); continue }
+        x.globalAlpha = Math.max(0, Math.min(1, p.life)) * (p.tw && Math.random() < .35 ? .25 : .9); const r = p.r * (.5 + p.life * .5); x.drawImage(glow(p.c), p.x - r, p.y - r, r * 2, r * 2) }
+      x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+      if (t < end || P.length || R.length) raf = requestAnimationFrame(step); else c.remove();
+    };
+    launch(); launch(); raf = requestAnimationFrame(step);
+  };
+  // the word BINGO! with letters bouncing in one by one
+  A.bingoWord = () => `<div class="bingoWord" aria-label="Bingo!">${"BINGO!".split("").map((l, i) => `<span style="animation-delay:${.15 + i * .09}s">${l}</span>`).join("")}</div>`;
+
   // ---------- overlays shown on every connected screen ----------
   A.overlay = (html, ms) => { $$(".over").forEach(o => o.remove()); const o = document.createElement("div"); o.className = "over"; o.setAttribute("role", "dialog"); o.innerHTML = `<div class="inner">${html}<p style="margin-top:22px"><button class="btn gold" data-close>Continue</button></p></div>`; o.addEventListener("click", e => { if (e.target === o || e.target.closest("[data-close]")) o.remove() }); const esc1 = e => { if (e.key === "Escape") { o.remove(); removeEventListener("keydown", esc1) } }; addEventListener("keydown", esc1); document.body.appendChild(o); if (ms) setTimeout(() => o.remove(), ms); return o };
   A.announceRound = r => {
@@ -68,15 +107,24 @@
     await A.loadUrls([pl.avatar, sub && sub.card_path]);
     const line = TH.winnerLines[Math.floor(Math.random() * TH.winnerLines.length)];
     const started = S.round && S.round.id === r.id ? S.round.started_at : null, took = started && sub ? Math.max(0, Date.parse(sub.submitted_at) - Date.parse(started)) : null;
-    A.overlay(`<div class="trophy">🏆</div><div class="kick">${esc(line)}</div><h1>${esc(pl.name || r.winner)}</h1>
+    const li = TH.winnerLines.indexOf(line);
+    const ov = A.overlay(`${A.bingoWord()}<div class="trophy">🏆</div><div class="kick">${esc(line)}</div><h1 class="winName">${esc(pl.name || r.winner)}</h1>
       ${pl.avatar && A.urls[pl.avatar] ? `<img class="winAv" src="${esc(A.urls[pl.avatar])}" alt="">` : ""}
       ${r.prize ? `<div class="prizeBig">🎁 ${esc(r.prize)}</div>` : ""}
       <p style="font-size:1.1rem;font-weight:800">Round ${r.number} · ${esc(typeof r.pattern === "string" ? r.pattern : r.pattern.name)}${took != null ? ` · finished in ${Math.floor(took / 60000)} min ${Math.round(took / 1000) % 60} s` : ""}</p>
       ${sub && sub.card_path && A.urls[sub.card_path] ? `<img class="winCard" src="${esc(A.urls[sub.card_path])}" alt="Winning bingo card">` : ""}`);
-    TH.sound("winner"); A.celebrate(7, true); speak(`Bingo! ${pl.name || r.winner} wins round ${r.number}!`);
+    ov.classList.add("win"); A.fireworks(ov, 9); A.celebrate(6);
+    const name = pl.name || r.winner;
+    // recorded announcer (fanfare, "Bingo! We have a winner!", crowd cheer), then the winner's name; synth sounds if the clip can't play
+    TH.clip("win", li).then(d => setTimeout(() => speak(`Congratulations, ${name}!`), Math.max(1500, d * 1000 - 1300))).catch(() => { TH.sound("winner"); speak(`Bingo! ${name} wins round ${r.number}!`) });
   };
-  A.announceAward = a => { A.overlay(`<div class="trophy">🌟</div><div class="kick">Special award</div><h1>${esc(a.title)}</h1><div class="prizeBig">${esc(a.name)}</div>${a.prize ? `<p style="font-size:1.3rem;font-weight:800">🎁 ${esc(a.prize)}</p>` : ""}`); TH.sound("winner"); A.celebrate(4) };
-  function speak(t) { try { if (TH.muted || !store.get("voice", true) || !G.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.rate = 1; speechSynthesis.speak(u) } catch (e) {} }
+  A.announceAward = a => { const ov = A.overlay(`<div class="trophy">🌟</div><div class="kick">Special award</div><h1>${esc(a.title)}</h1><div class="prizeBig">${esc(a.name)}</div>${a.prize ? `<p style="font-size:1.3rem;font-weight:800">🎁 ${esc(a.prize)}</p>` : ""}`); TH.sound("winner"); A.fireworks(ov, 4); A.celebrate(4) };
+  function pickVoice() {
+    const vs = (G.speechSynthesis && speechSynthesis.getVoices()) || [], en = vs.filter(v => /^en(-|_|$)/i.test(v.lang));
+    const pref = [/natural/i, /neural/i, /google us english/i, /samantha/i, /aria|jenny|ava|allison|zoe/i, /google uk english female/i, /en-us/i];
+    for (const rx of pref) { const v = en.find(v => rx.test(v.name) || rx.test(v.lang)); if (v) return v } return en[0] || null;
+  }
+  function speak(t) { try { if (TH.muted || !store.get("voice", true) || !G.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t), v = pickVoice(); if (v) u.voice = v; u.rate = 1.05; u.pitch = 1.15; u.volume = 1; speechSynthesis.cancel(); speechSynthesis.speak(u) } catch (e) {} }
 
   // ---------- live connection ----------
   // Every device listens for changes to its event and refetches the state, so nobody has to reload.
